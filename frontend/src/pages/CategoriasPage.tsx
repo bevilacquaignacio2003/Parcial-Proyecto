@@ -1,104 +1,199 @@
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getCategorias, createCategoria, deleteCategoria } from '../services/api';
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { getCategorias, deleteCategoria } from "../api/categories.service";
+import type { ICategoria } from "../types/ICategorie";
+import { ModalCategories } from "../components/modals/ModalCategories/ModalCategories";
+import { ConfirmDeleteModal } from "../components/modals/ConfirmDeleteModal/ConfirmDeleteModal";
 
-export default function CategoriasPage() {
-  const [nuevoNombre, setNuevoNombre] = useState('');
+export const CategoriasPage = () => {
+  
   const queryClient = useQueryClient();
 
-  // 1. Obtener la lista de categorías
-  const { data: categorias, isLoading, isError } = useQuery({
-    queryKey: ['categorias'],
-    queryFn: getCategorias,
+  const [page, setPage] = useState(0);
+  const LIMIT = 5;
+
+  const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const [categoriaToEdit, setCategoriaToEdit] = useState<ICategoria | undefined>(undefined);
+  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+  
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState<boolean>(false);
+  const [categoriaIdToDelete, setCategoriaIdToDelete] = useState<number | null>(null);
+
+  
+  const { data: categoriasData, isLoading, isError } = useQuery({
+    queryKey: ["categorias", page],
+    queryFn: () => getCategorias(page * LIMIT, LIMIT),
   });
 
-  // 2. Mutación para Crear
-  const createMutation = useMutation({
-    mutationFn: createCategoria,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categorias'] });
-      setNuevoNombre(''); // Limpiar input
-    },
-  });
+  const totalItems = categoriasData?.total || 0;
+  const totalPages = Math.ceil(totalItems / LIMIT);
 
-  // 3. Mutación para Eliminar
+
   const deleteMutation = useMutation({
-    mutationFn: deleteCategoria,
+    mutationFn: (id: number) => deleteCategoria(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categorias'] });
+      
+      queryClient.invalidateQueries({ queryKey: ["categorias"] });
+
+      setMensajeExito("Categoría eliminada correctamente");
+
+      setTimeout(() => {
+        setMensajeExito(null);
+      }, 3000);
     },
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!nuevoNombre.trim()) return alert("El nombre no puede estar vacío");
-    createMutation.mutate(nuevoNombre);
+
+  const handleOpenModal = (categoria?: ICategoria) => {
+    setCategoriaToEdit(categoria);
+    setIsModalOpen(true);
   };
 
-  const handleEliminar = (id: number) => {
-    if (window.confirm('¿Estás seguro de que quieres eliminar esta categoría?')) {
-      deleteMutation.mutate(id);
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setCategoriaToEdit(undefined);
+  };
+
+  const handleDelete = (id: number) => {
+    setCategoriaIdToDelete(id);
+    setIsDeleteConfirmOpen(true);
+  };
+
+  const handleConfirmDelete = () => {
+    if (categoriaIdToDelete !== null) {
+      deleteMutation.mutate(categoriaIdToDelete);
+      setIsDeleteConfirmOpen(false);
+      setCategoriaIdToDelete(null);
     }
   };
 
-  if (isLoading) return <div className="p-10 text-center text-indigo-600 font-bold">Cargando categorías...</div>;
-  if (isError) return <div className="p-10 text-center text-red-500 font-bold">Error al conectar con el backend</div>;
-
   return (
-    <div className="max-w-2xl mx-auto p-6">
-      <div className="bg-white rounded-2xl shadow-2xl p-8 border border-gray-100">
-        <h1 className="text-3xl font-extrabold text-gray-800 mb-8 flex items-center gap-3">
-          <span className="bg-indigo-600 text-white p-2 rounded-lg text-sm">CRUD</span>
-          Gestión de Categorías
-        </h1>
-
-        {/* Formulario de Creación */}
-        <form onSubmit={handleSubmit} className="mb-10 flex gap-3">
-          <input
-            type="text"
-            value={nuevoNombre}
-            onChange={(e) => setNuevoNombre(e.target.value)}
-            placeholder="Ej: Lácteos, Limpieza..."
-            className="flex-1 border-2 border-gray-200 p-3 rounded-xl focus:border-indigo-500 focus:outline-none transition-all text-black"
-          />
-          <button
-            type="submit"
-            disabled={createMutation.isPending}
-            className="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-indigo-700 active:scale-95 transition-all disabled:opacity-50"
-          >
-            {createMutation.isPending ? 'Agregando...' : 'Agregar'}
-          </button>
-        </form>
-
-        {/* Listado de Categorías */}
-        <div className="space-y-3">
-          <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Lista Actual</h2>
-          {categorias?.length === 0 ? (
-            <p className="text-gray-500 italic">No hay categorías registradas aún.</p>
-          ) : (
-            categorias?.map((cat: any) => (
-              <div 
-                key={cat.id} 
-                className="flex justify-between items-center p-4 bg-gray-50 rounded-xl border border-gray-100 hover:shadow-md transition-shadow group"
-              >
-                <div>
-                  <span className="text-xs font-mono text-indigo-400 block">#ID {cat.id}</span>
-                  <span className="text-lg font-semibold text-gray-700">{cat.nombre}</span>
-                </div>
-                <button
-                  onClick={() => handleEliminar(cat.id)}
-                  className="bg-transparent text-gray-300 hover:bg-red-50 hover:text-red-600 p-2 rounded-lg transition-colors"
-                  title="Eliminar categoría"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </button>
-              </div>
-            ))
-          )}
+    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+      <div className="flex justify-between items-center mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Categorías</h1>
+          <p className="text-gray-500 text-sm mt-1">Gestiona las categorías de tu menú</p>
         </div>
+        <button
+          onClick={() => handleOpenModal()}
+          className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-medium transition-colors shadow-sm"
+        >
+          + Añadir Categoría
+        </button>
       </div>
+
+      
+      {isLoading && (
+        <div className="text-center py-10 text-gray-500">Cargando categorías...</div>
+      )}
+      
+      {isError && (
+        <div className="text-center py-10 text-red-500 bg-red-50 rounded-lg">
+          Ocurrió un error al cargar los datos.
+        </div>
+      )}
+
+      
+      {categoriasData && categoriasData.data.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50/50">
+                <th className="py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">ID</th>
+                <th className="py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Nombre</th>
+                <th className="py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Descripción</th>
+                <th className="py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {categoriasData.data.map((cat) => (
+                <tr key={cat.id} className="hover:bg-blue-50/50 transition-colors">
+                  <td className="py-3 px-4 text-sm text-gray-500">#{cat.id}</td>
+                  <td className="py-3 px-4 text-sm font-medium text-gray-900">{cat.nombre}</td>
+                  <td className="py-3 px-4 text-sm text-gray-500">{cat.descripcion || "-"}</td>
+                  <td className="py-3 px-4 text-sm text-right">
+                    <button
+                      onClick={() => handleOpenModal(cat)}
+                      className="text-blue-600 hover:text-blue-800 font-medium mr-4 transition-colors"
+                    >
+                      Editar
+                    </button>
+                    <button
+                      onClick={() => handleDelete(cat.id)}
+                      disabled={deleteMutation.isPending}
+                      className="text-red-500 hover:text-red-700 font-medium transition-colors disabled:opacity-50"
+                    >
+                      {deleteMutation.isPending ? "Borrando..." : "Eliminar"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          
+          <div className="mt-6 flex items-center justify-between border-t border-gray-100 pt-4">
+            <span className="text-sm text-gray-600">
+              Página <strong>{page + 1}</strong> de <strong>{totalPages || 1}</strong>
+              <span className="ml-2 text-gray-400">({totalItems} categorías en total)</span>
+            </span>
+            
+            <div className="flex gap-2">
+              <button
+                onClick={() => setPage((old) => Math.max(old - 1, 0))}
+                disabled={page === 0 || isLoading}
+                className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+              >
+                Anterior
+              </button>
+              
+              <button
+                onClick={() => {
+                  if (page + 1 < totalPages) {
+                    setPage((old) => old + 1);
+                  }
+                }}
+                disabled={page + 1 >= totalPages || isLoading}
+                className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
+
+        </div>
+      )}
+
+      {categoriasData && categoriasData.data.length === 0 && (
+        <div className="text-center py-10 text-gray-500">
+          No hay categorías registradas.
+        </div>
+      )}
+      
+      <ModalCategories 
+        isOpen={isModalOpen} 
+        onClose={handleCloseModal} 
+        categoriaToEdit={categoriaToEdit} 
+      />
+
+      <ConfirmDeleteModal
+        isOpen={isDeleteConfirmOpen}
+        title="Eliminar categoría"
+        message="¿Estás seguro de que deseas eliminar esta categoría? Esta acción no se puede deshacer."
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          setIsDeleteConfirmOpen(false);
+          setCategoriaIdToDelete(null);
+        }}
+        isLoading={deleteMutation.isPending}
+      />
+
+      {mensajeExito && (
+        <div className="fixed bottom-6 right-6 bg-green-600 text-white px-6 py-3 rounded-lg shadow-lg font-medium animate-bounce">
+          {mensajeExito}
+        </div>
+      )}
+      
     </div>
   );
-}
+};

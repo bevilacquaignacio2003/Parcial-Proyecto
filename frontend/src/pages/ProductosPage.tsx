@@ -1,120 +1,113 @@
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getProductos, createProducto, updateProducto, deleteProducto, getCategorias } from '../services/api';
+import { useNavigate } from "react-router-dom";
+import { useProductos } from "../hooks/useProductos";
+import { ModalProductos } from "../components/modals/ModalProductos/ModalProductos";
+import { ConfirmDeleteModal } from "../components/modals/ConfirmDeleteModal/ConfirmDeleteModal";
 
-export default function ProductosPage() {
-  const queryClient = useQueryClient();
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedProducto, setSelectedProducto] = useState<any>(null);
-
-  // Estados del formulario
-  const [form, setForm] = useState({ nombre: '', precio: 0, categoria_id: '' });
-
-  const { data: productos } = useQuery({ queryKey: ['productos'], queryFn: getProductos });
-  const { data: categorias } = useQuery({ queryKey: ['categorias'], queryFn: getCategorias });
-
-  // Mutación para Crear o Editar
-  const mutation = useMutation({
-    mutationFn: (data: any) => selectedProducto ? updateProducto({ id: selectedProducto.id, ...data }) : createProducto(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['productos'] });
-      closeModal();
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: deleteProducto,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['productos'] }),
-  });
-
-  const openModal = (producto: any = null) => {
-    if (producto) {
-      setSelectedProducto(producto);
-      setForm({ nombre: producto.nombre, precio: producto.precio, categoria_id: producto.categoria_id });
-    } else {
-      setSelectedProducto(null);
-      setForm({ nombre: '', precio: 0, categoria_id: '' });
-    }
-    setIsModalOpen(true);
-  };
-
-  const closeModal = () => setIsModalOpen(false);
+export const ProductosPage = () => {
+  const navigate = useNavigate();
+  const {
+    productosData,
+    isLoading,
+    isError,
+    page,
+    setPage,
+    isModalOpen,
+    productoToEdit,
+    isDeleteConfirmOpen,
+    setIsDeleteConfirmOpen,
+    mensajeExito,
+    handleOpenModal,
+    handleCloseModal,
+    handleDelete,
+    handleConfirmDelete,
+    deleteMutation,
+    totalPages,
+    totalItems
+  } = useProductos();
 
   return (
-    <div className="p-6">
+    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Gestión de Productos</h1>
-        <button 
-          onClick={() => openModal()}
-          className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700"
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Productos</h1>
+          <p className="text-gray-500 text-sm mt-1">Gestiona el catálogo de tu tienda</p>
+        </div>
+        <button
+          onClick={() => handleOpenModal()}
+          className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-medium transition-colors shadow-sm"
         >
-          + Nuevo Producto
+          + Añadir Producto
         </button>
       </div>
 
-      {/* Tabla */}
-      <table className="w-full bg-white shadow-md rounded-lg overflow-hidden">
-        <thead className="bg-gray-100">
-          <tr>
-            <th className="p-3 text-left text-black">Nombre</th>
-            <th className="p-3 text-left text-black">Precio</th>
-            <th className="p-3 text-left text-black">Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          {productos?.map((p: any) => (
-            <tr key={p.id} className="border-t">
-              <td className="p-3 text-black">{p.nombre}</td>
-              <td className="p-3 text-black">${p.precio}</td>
-              <td className="p-3 flex gap-2">
-                <button onClick={() => openModal(p)} className="text-blue-600 hover:underline">Editar</button>
-                <button onClick={() => deleteMutation.mutate(p.id)} className="text-red-600 hover:underline">Eliminar</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {isLoading && <div className="text-center py-10 text-gray-500">Cargando productos...</div>}
+      {isError && <div className="text-center py-10 text-red-500 bg-red-50 rounded-lg">Error al cargar los datos.</div>}
 
-      {/* MODAL (Requisito del parcial) */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-2xl">
-            <h2 className="text-xl font-bold mb-4 text-black">{selectedProducto ? 'Editar Producto' : 'Nuevo Producto'}</h2>
-            <div className="space-y-4">
-              <input 
-                className="w-full border p-2 rounded text-black" 
-                placeholder="Nombre" 
-                value={form.nombre}
-                onChange={(e) => setForm({...form, nombre: e.target.value})}
-              />
-              <input 
-                type="number" 
-                className="w-full border p-2 rounded text-black" 
-                placeholder="Precio" 
-                value={form.precio}
-                onChange={(e) => setForm({...form, precio: Number(e.target.value)})}
-              />
-              <select 
-                className="w-full border p-2 rounded text-black"
-                value={form.categoria_id}
-                onChange={(e) => setForm({...form, categoria_id: e.target.value})}
+      {productosData && productosData.data.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50/50">
+                <th className="py-3 px-4 text-xs font-semibold text-gray-500 uppercase">ID</th>
+                <th className="py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Nombre</th>
+                <th className="py-3 px-4 text-xs font-semibold text-gray-500 uppercase">Precio</th>
+                <th className="py-3 px-4 text-xs font-semibold text-gray-500 uppercase text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {productosData.data.map((prod) => (
+                <tr key={prod.id} className="hover:bg-indigo-50/50 transition-colors">
+                  <td className="py-3 px-4 text-sm text-gray-500">#{prod.id}</td>
+                  <td className="py-3 px-4 text-sm font-medium text-gray-900">{prod.nombre}</td>
+                  <td className="py-3 px-4 text-sm text-gray-700">${prod.precio}</td>
+                  <td className="py-3 px-4 text-sm text-right">
+                    <button onClick={() => navigate(`/productos/${prod.id}`)} className="text-green-600 mr-4">Ver</button>
+                    <button onClick={() => handleOpenModal(prod)} className="text-blue-600 mr-4">Editar</button>
+                    <button onClick={() => handleDelete(prod.id)} className="text-red-500">Eliminar</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div className="mt-6 flex items-center justify-between border-t border-gray-100 pt-4">
+            <span className="text-sm text-gray-600">Página {page + 1} de {totalPages}</span>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setPage((old) => Math.max(old - 1, 0))}
+                disabled={page === 0}
+                className="px-4 py-2 border rounded-lg disabled:opacity-50"
               >
-                <option value="">Seleccionar Categoría</option>
-                {categorias?.map((c: any) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-              </select>
-              <div className="flex justify-end gap-2 mt-6">
-                <button onClick={closeModal} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded">Cancelar</button>
-                <button 
-                  onClick={() => mutation.mutate(form)}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
-                >
-                  {selectedProducto ? 'Guardar Cambios' : 'Crear'}
-                </button>
-              </div>
+                Anterior
+              </button>
+              <button
+                onClick={() => setPage((old) => old + 1)}
+                disabled={page + 1 >= totalPages}
+                className="px-4 py-2 border rounded-lg disabled:opacity-50"
+              >
+                Siguiente
+              </button>
             </div>
           </div>
         </div>
       )}
+
+      <ModalProductos isOpen={isModalOpen} onClose={handleCloseModal} productoToEdit={productoToEdit} />
+
+      <ConfirmDeleteModal
+        isOpen={isDeleteConfirmOpen}
+        title="Eliminar producto"
+        message="¿Estás seguro?"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setIsDeleteConfirmOpen(false)}
+        isLoading={deleteMutation.isPending}
+      />
+
+      {mensajeExito && (
+        <div className="fixed bottom-6 right-6 bg-green-600 text-white px-6 py-3 rounded-lg shadow-lg">
+          {mensajeExito}
+        </div>
+      )}
     </div>
   );
-}
+};
